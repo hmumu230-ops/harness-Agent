@@ -1,14 +1,9 @@
-"""第 1 课：手写 Agent 循环。
-
-这里的"模型"是假的，按固定逻辑回复，所以不需要 API Key。
-你只需要完成 run_agent 里的 TODO。
-"""
+"""第 1 课完整版。先照 README.md 一步步自己敲，跑不通时再对照这里。"""
 
 
-# ---------- 工具：就是普通的 Python 函数 ----------
-
+# 工具：就是普通的 Python 函数
 def get_order(order_id):
-    orders = {"A100": "A100：蓝牙耳机，199 元，3 天前签收"}
+    orders = {"A100": "蓝牙耳机，199 元，3 天前签收"}
     return orders.get(order_id, "没有这个订单")
 
 
@@ -17,12 +12,13 @@ def get_policy(topic):
     return policies.get(topic, "没有相关政策")
 
 
+# 工具清单：用名字找到函数
 TOOLS = {"get_order": get_order, "get_policy": get_policy}
 
 
-# ---------- 假模型：和真模型一样，只能看到你传给它的 messages ----------
-
+# 假模型：模仿大模型的行为，不联网、不花钱
 def fake_model(messages):
+    # 先把 messages 里已有的工具结果找出来
     results = {}
     for message in messages:
         if message["role"] == "tool":
@@ -30,39 +26,40 @@ def fake_model(messages):
                 results[result["id"]] = result["content"]
 
     if "call_1" not in results:
-        return _ask_tool("call_1", "get_order", {"order_id": "A100"}, "我先查订单。")
+        return {"role": "assistant", "text": "我先查订单。",
+                "tool_calls": [{"id": "call_1", "name": "get_order", "args": {"order_id": "A100"}}]}
     if "call_2" not in results:
-        return _ask_tool("call_2", "get_policy", {"topic": "退款"}, "再查退款政策。")
-    return {
-        "role": "assistant",
-        "text": f"订单：{results['call_1']}。政策：{results['call_2']}。可以退款，需要人工确认。",
-        "tool_calls": [],
-    }
+        return {"role": "assistant", "text": "再查退款政策。",
+                "tool_calls": [{"id": "call_2", "name": "get_policy", "args": {"topic": "退款"}}]}
+    return {"role": "assistant",
+            "text": f"订单：{results['call_1']}。政策：{results['call_2']}。可以退款，需要人工确认。",
+            "tool_calls": []}
 
 
-def _ask_tool(call_id, name, args, text):
-    return {
-        "role": "assistant",
-        "text": text,
-        "tool_calls": [{"id": call_id, "name": name, "args": args}],
-    }
-
-
-# ---------- Harness：你来写 ----------
-
+# Harness：把上面的几步放进循环
 def run_agent(model, tools, task, max_steps=10):
-    """让模型借助工具完成 task，返回它最终的文字回答。"""
     messages = [{"role": "user", "text": task}]
 
-    # TODO: 写一个最多循环 max_steps 次的循环，每次：
-    #   1. 调用 model(messages) 拿到回复 reply，把 reply 追加到 messages
-    #   2. 如果 reply["tool_calls"] 是空列表，说明做完了，返回 reply["text"]
-    #   3. 否则对每个 call：用 call["name"] 在 tools 里找到函数，用 call["args"] 调用它
-    #   4. 把本轮所有结果放进同一条消息，追加到 messages：
-    #      {"role": "tool", "results": [{"id": call["id"], "content": 函数返回值}, ...]}
-    # 循环用完还没返回，就 raise RuntimeError
-    raise NotImplementedError
+    for step in range(max_steps):
+        reply = model(messages)
+        messages.append(reply)
+        print(f"第 {step + 1} 步，模型说：{reply['text']}")
+
+        if not reply["tool_calls"]:          # 不要工具了，说明做完了
+            return reply["text"]
+
+        results = []
+        for call in reply["tool_calls"]:
+            try:
+                content = tools[call["name"]](**call["args"])
+            except Exception as error:
+                content = f"工具执行失败：{error!r}"
+            print(f"    执行 {call['name']} {call['args']} 得到：{content}")
+            results.append({"id": call["id"], "content": content})
+        messages.append({"role": "tool", "results": results})
+
+    raise RuntimeError("超过最大步数")
 
 
 if __name__ == "__main__":
-    print(run_agent(fake_model, TOOLS, "订单 A100 能退款吗？"))
+    print("最终回答：", run_agent(fake_model, TOOLS, "订单 A100 能退款吗？"))

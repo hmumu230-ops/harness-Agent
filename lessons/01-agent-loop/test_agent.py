@@ -21,8 +21,6 @@ def run_fake(calls):
     """用假模型跑一遍；步数用完时给出排查提示。"""
     try:
         return run_agent(recording(fake_model, calls), TOOLS, QUESTION)
-    except NotImplementedError:
-        raise
     except RuntimeError as error:
         raise AssertionError(f"步数用完还没有最终回答。工具结果追加进 messages 了吗？（{error}）")
 
@@ -70,8 +68,6 @@ def test_max_steps():
     calls = []
     try:
         run_agent(recording(stubborn, calls), TOOLS, "查一下", max_steps=3)
-    except NotImplementedError:
-        raise
     except RuntimeError:
         assert len(calls) == 3, f"max_steps=3 时应该正好调用模型 3 次，实际 {len(calls)} 次"
     else:
@@ -84,9 +80,6 @@ if __name__ == "__main__":
     for test in tests:
         try:
             test()
-        except NotImplementedError:
-            print("还没开始写：打开 agent.py，完成 run_agent 里的 TODO。")
-            sys.exit(1)
         except Exception as error:
             failed += 1
             print(f"[失败] {test.__doc__}\n       {type(error).__name__}: {error}")
